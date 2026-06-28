@@ -113,6 +113,10 @@ components:
         - $ref: '#/components/schemas/WorkspaceFolders'
         # Diagnostics
         - $ref: '#/components/schemas/AgentDiagnostics'
+        # OpenRouter parallel goals
+        - $ref: '#/components/schemas/OpenRouterConfig'
+        - $ref: '#/components/schemas/ParallelGoalSnapshot'
+        - $ref: '#/components/schemas/ParallelGoalError'
       discriminator: type
 
     ClientMessage:
@@ -135,6 +139,10 @@ components:
         - $ref: '#/components/schemas/AddExternalAssetDirectory'
         - $ref: '#/components/schemas/RemoveExternalAssetDirectory'
         - $ref: '#/components/schemas/RequestDiagnostics'
+        - $ref: '#/components/schemas/StartParallelGoal'
+        - $ref: '#/components/schemas/StartCivilComplaintWorkbook'
+        - $ref: '#/components/schemas/ApproveParallelGoal'
+        - $ref: '#/components/schemas/RejectParallelGoal'
       discriminator: type
 
     # ── Server message variants ────────────────────────────────────
@@ -656,7 +664,146 @@ components:
           items:
             type: object
 
+    OpenRouterConfig:
+      type: object
+      additionalProperties: false
+      required: [type, configured, defaultModel]
+      properties:
+        type:
+          const: openRouterConfig
+        configured:
+          type: boolean
+        defaultModel:
+          type: string
+
+    ParallelGoalSnapshot:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          const: parallelGoalSnapshot
+        goal:
+          $ref: '#/components/schemas/ParallelGoal'
+
+    ParallelGoalError:
+      type: object
+      additionalProperties: false
+      required: [type, message]
+      properties:
+        type:
+          const: parallelGoalError
+        message:
+          type: string
+
+    ParallelGoal:
+      type: object
+      additionalProperties: false
+      required: [id, prompt, model, status, createdAt, tasks]
+      properties:
+        id:
+          type: string
+        prompt:
+          type: string
+        model:
+          type: string
+        status:
+          type: string
+          enum: [planning, working, review, approved, rejected, failed]
+        createdAt:
+          type: string
+        error:
+          type: string
+        kind:
+          type: string
+          enum: [general, civil-complaint]
+        sourceFileName:
+          type: string
+        recordCount:
+          type: integer
+        totalRecordCount:
+          type: integer
+        summary:
+          type: string
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParallelTask'
+
+    ParallelTask:
+      type: object
+      additionalProperties: false
+      required: [id, title, description, status, agentId]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [queued, working, done, failed]
+        agentId:
+          type: integer
+        result:
+          type: string
+        error:
+          type: string
+
     # ── Client message variants ────────────────────────────────────
+
+    StartParallelGoal:
+      type: object
+      additionalProperties: false
+      required: [type, prompt]
+      properties:
+        type:
+          const: startParallelGoal
+        prompt:
+          type: string
+        model:
+          type: string
+        workerCount:
+          type: integer
+          minimum: 2
+          maximum: 4
+
+    StartCivilComplaintWorkbook:
+      type: object
+      additionalProperties: false
+      required: [type, fileName, fileBase64]
+      properties:
+        type:
+          const: startCivilComplaintWorkbook
+        fileName:
+          type: string
+        fileBase64:
+          type: string
+        model:
+          type: string
+        recordLimit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        instruction:
+          type: string
+
+    ApproveParallelGoal:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          const: approveParallelGoal
+
+    RejectParallelGoal:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          const: rejectParallelGoal
 
     WebviewReady:
       description: Client signals it's ready to receive state.

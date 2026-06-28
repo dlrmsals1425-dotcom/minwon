@@ -52,6 +52,30 @@ export interface WorkspaceFolder {
   path: string;
 }
 
+export interface ParallelTask {
+  id: string;
+  title: string;
+  description: string;
+  status: 'queued' | 'working' | 'done' | 'failed';
+  agentId: number;
+  result?: string;
+  error?: string;
+}
+
+export interface ParallelGoal {
+  id: string;
+  prompt: string;
+  model: string;
+  status: 'planning' | 'working' | 'review' | 'approved' | 'rejected' | 'failed';
+  tasks: ParallelTask[];
+  kind?: 'general' | 'civil-complaint';
+  sourceFileName?: string;
+  recordCount?: number;
+  totalRecordCount?: number;
+  summary?: string;
+  error?: string;
+}
+
 interface ExtensionMessageState {
   agents: number[];
   selectedAgent: number | null;
@@ -72,6 +96,10 @@ interface ExtensionMessageState {
   hooksEnabled: boolean;
   setHooksEnabled: (v: boolean) => void;
   hooksInfoShown: boolean;
+  openRouterConfigured: boolean | null;
+  openRouterDefaultModel: string;
+  parallelGoal: ParallelGoal | null;
+  parallelGoalError: string;
 }
 
 function saveAgentSeats(os: OfficeState): void {
@@ -109,6 +137,10 @@ export function useExtensionMessages(
   const [alwaysShowLabels, setAlwaysShowLabels] = useState(false);
   const [hooksEnabled, setHooksEnabled] = useState(true);
   const [hooksInfoShown, setHooksInfoShown] = useState(true);
+  const [openRouterConfigured, setOpenRouterConfigured] = useState<boolean | null>(null);
+  const [openRouterDefaultModel, setOpenRouterDefaultModel] = useState('');
+  const [parallelGoal, setParallelGoal] = useState<ParallelGoal | null>(null);
+  const [parallelGoalError, setParallelGoalError] = useState('');
 
   // Track whether initial layout has been loaded (ref to avoid re-render)
   const layoutReadyRef = useRef(false);
@@ -152,6 +184,23 @@ export function useExtensionMessages(
           readingTools: msg.readingTools,
           subagentToolNames: msg.subagentToolNames,
         });
+        return;
+      }
+
+      if (msg.type === 'openRouterConfig') {
+        setOpenRouterConfigured(msg.configured as boolean);
+        setOpenRouterDefaultModel(msg.defaultModel as string);
+        return;
+      }
+
+      if (msg.type === 'parallelGoalSnapshot') {
+        setParallelGoal((msg.goal as ParallelGoal | null | undefined) ?? null);
+        setParallelGoalError('');
+        return;
+      }
+
+      if (msg.type === 'parallelGoalError') {
+        setParallelGoalError(msg.message as string);
         return;
       }
 
@@ -581,5 +630,9 @@ export function useExtensionMessages(
     hooksEnabled,
     setHooksEnabled,
     hooksInfoShown,
+    openRouterConfigured,
+    openRouterDefaultModel,
+    parallelGoal,
+    parallelGoalError,
   };
 }

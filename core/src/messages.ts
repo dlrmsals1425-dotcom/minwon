@@ -34,7 +34,10 @@ export type ServerMessage =
   | SettingsLoaded
   | ExternalAssetDirectoriesUpdated
   | WorkspaceFolders
-  | AgentDiagnostics;
+  | AgentDiagnostics
+  | OpenRouterConfig
+  | ParallelGoalSnapshot
+  | ParallelGoalError;
 
 export type ClientMessage =
   | WebviewReady
@@ -54,7 +57,11 @@ export type ClientMessage =
   | OpenSessionsFolder
   | AddExternalAssetDirectory
   | RemoveExternalAssetDirectory
-  | RequestDiagnostics;
+  | RequestDiagnostics
+  | StartParallelGoal
+  | StartCivilComplaintWorkbook
+  | ApproveParallelGoal
+  | RejectParallelGoal;
 
 export interface ProviderCapabilities {
   type: 'providerCapabilities';
@@ -279,6 +286,59 @@ export interface AgentDiagnostics {
   agents: Record<string, any>[];
 }
 
+export interface OpenRouterConfig {
+  type: 'openRouterConfig';
+  configured: boolean;
+  defaultModel: string;
+}
+
+export interface ParallelGoalSnapshot {
+  type: 'parallelGoalSnapshot';
+  goal?: ParallelGoal;
+}
+
+export interface ParallelGoal {
+  id: string;
+  prompt: string;
+  model: string;
+  status: AnonymousSchema_177;
+  createdAt: string;
+  error?: string;
+  kind?: AnonymousSchema_180;
+  sourceFileName?: string;
+  recordCount?: number;
+  totalRecordCount?: number;
+  summary?: string;
+  tasks: ParallelTask[];
+}
+
+export type AnonymousSchema_177 =
+  | 'planning'
+  | 'working'
+  | 'review'
+  | 'approved'
+  | 'rejected'
+  | 'failed';
+
+export type AnonymousSchema_180 = 'general' | 'civil-complaint';
+
+export interface ParallelTask {
+  id: string;
+  title: string;
+  description: string;
+  status: AnonymousSchema_189;
+  agentId: number;
+  result?: string;
+  error?: string;
+}
+
+export type AnonymousSchema_189 = 'queued' | 'working' | 'done' | 'failed';
+
+export interface ParallelGoalError {
+  type: 'parallelGoalError';
+  message: string;
+}
+
 export interface WebviewReady {
   type: 'webviewReady';
 }
@@ -367,4 +427,28 @@ export interface RemoveExternalAssetDirectory {
 
 export interface RequestDiagnostics {
   type: 'requestDiagnostics';
+}
+
+export interface StartParallelGoal {
+  type: 'startParallelGoal';
+  prompt: string;
+  model?: string;
+  workerCount?: number;
+}
+
+export interface StartCivilComplaintWorkbook {
+  type: 'startCivilComplaintWorkbook';
+  fileName: string;
+  fileBase64: string;
+  model?: string;
+  recordLimit?: number;
+  instruction?: string;
+}
+
+export interface ApproveParallelGoal {
+  type: 'approveParallelGoal';
+}
+
+export interface RejectParallelGoal {
+  type: 'rejectParallelGoal';
 }

@@ -11,6 +11,8 @@ export interface PersistedAgent {
   sessionId?: string;
   terminalName: string;
   isExternal?: boolean;
+  providerId?: string;
+  hooksOnly?: boolean;
   jsonlFile: string;
   projectDir: string;
   folderName?: string;

@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import type { StateAdapter } from '../../core/src/adapter.js';
+import type { HookProvider } from '../../core/src/provider.js';
 import { AgentStateStore } from '../../server/src/agentStateStore.js';
 import { JSONL_POLL_INTERVAL_MS } from '../../server/src/constants.js';
 import {
@@ -13,19 +14,18 @@ import {
   startFileWatching,
 } from '../../server/src/fileWatcher.js';
 import { loadLayout } from '../../server/src/layoutPersistence.js';
-import { CLAUDE_TERMINAL_NAME_PREFIX } from '../../server/src/providers/hook/claude/constants.js';
 import { claudeProvider } from '../../server/src/providers/index.js';
 import { cancelPermissionTimer, cancelWaitingTimer } from '../../server/src/timerManager.js';
 import type { AgentState, PersistedAgent } from '../../server/src/types.js';
 
-export function getProjectDirPath(cwd?: string): string {
+export function getProjectDirPath(cwd?: string, provider: HookProvider = claudeProvider): string {
   // Fall back to home directory when no workspace folder is open (common on Linux/macOS
   // when VS Code is launched without a folder). The provider's getSessionDirs already
   // implements the Windows case-insensitive fallback for drive-letter casing.
   const workspacePath = cwd || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || os.homedir();
-  const dirs = claudeProvider.getSessionDirs?.(workspacePath) ?? [];
+  const dirs = provider.getSessionDirs?.(workspacePath) ?? [];
   if (dirs.length === 0) {
-    throw new Error('claudeProvider.getSessionDirs returned no directories');
+    return workspacePath;
   }
   const projectDir = dirs[0];
   console.log(`[Pixel Agents] Terminal: Project dir: ${workspacePath} → ${projectDir}`);
@@ -48,6 +48,7 @@ export async function launchNewTerminal(
   folderPath?: string,
   bypassPermissions?: boolean,
   suppressShow?: boolean,
+  provider: HookProvider = claudeProvider,
 ): Promise<void> {
   const folders = vscode.workspace.workspaceFolders;
   // Use home directory as fallback cwd when no workspace is open (common on Linux/macOS).
@@ -56,8 +57,9 @@ export async function launchNewTerminal(
   const cwd = folderPath || folders?.[0]?.uri.fsPath || os.homedir();
   const isMultiRoot = !!(folders && folders.length > 1);
   const idx = nextTerminalIndexRef.current++;
+  const terminalNamePrefix = provider.terminalNamePrefix ?? provider.displayName;
   const terminal = vscode.window.createTerminal({
-    name: `${CLAUDE_TERMINAL_NAME_PREFIX} #${idx}`,
+    name: `${terminalNamePrefix} #${idx}`,
     cwd,
   });
   // When suppressShow is set (auto-spawn + autoShowPanel), keep the panel view
@@ -69,17 +71,20 @@ export async function launchNewTerminal(
   }
 
   const sessionId = crypto.randomUUID();
-  const launch = claudeProvider.buildLaunchCommand?.(sessionId, cwd, { bypassPermissions });
+  const launch = provider.buildLaunchCommand?.(sessionId, cwd, { bypassPermissions });
   if (!launch) {
-    throw new Error('claudeProvider.buildLaunchCommand is not implemented');
+    throw new Error(`${provider.displayName} buildLaunchCommand is not implemented`);
   }
-  terminal.sendText([launch.command, ...launch.args].join(' '));
+  terminal.sendText([launch.command, ...launch.args.map(shellQuote)].join(' '));
 
-  const projectDir = getProjectDirPath(cwd);
+  const supportsTranscript = !!(provider.getSessionDirs && provider.sessionFilePattern);
+  const projectDir = getProjectDirPath(cwd, provider);
 
   // Pre-register expected JSONL file so project scan won't treat it as a /clear file
-  const expectedFile = path.join(projectDir, `${sessionId}.jsonl`);
-  knownJsonlFiles.add(expectedFile);
+  const expectedFile = supportsTranscript ? path.join(projectDir, `${sessionId}.jsonl`) : '';
+  if (expectedFile) {
+    knownJsonlFiles.add(expectedFile);
+  }
 
   // Create agent immediately (before JSONL file exists)
   const id = nextAgentIdRef.current++;
@@ -89,6 +94,7 @@ export async function launchNewTerminal(
     sessionId,
     terminalRef: terminal,
     isExternal: false,
+    providerId: provider.id,
     projectDir,
     jsonlFile: expectedFile,
     fileOffset: 0,
@@ -107,6 +113,7 @@ export async function launchNewTerminal(
     seenUnknownRecordTypes: new Set(),
     folderName,
     hookDelivered: false,
+    hooksOnly: !supportsTranscript,
     inputTokens: 0,
     outputTokens: 0,
   };
@@ -115,6 +122,11 @@ export async function launchNewTerminal(
   activeAgentIdRef.current = id;
   persistAgents();
   console.log(`[Pixel Agents] Terminal: Agent ${id} - created for terminal ${terminal.name}`);
+
+  if (!supportsTranscript) {
+    agents.broadcast({ type: 'agentStatus', id, status: 'idle' });
+    return;
+  }
 
   ensureProjectScan(
     projectDir,
@@ -217,6 +229,11 @@ export async function launchNewTerminal(
   jsonlPollTimers.set(id, pollTimer);
 }
 
+function shellQuote(value: string): string {
+  if (/^[A-Za-z0-9_/:=.,@%+-]+$/.test(value)) return value;
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 export function removeAgent(
   agentId: number,
   store: AgentStateStore,
@@ -262,6 +279,8 @@ export function persistAgents(agents: AgentStateStore, adapter: StateAdapter): v
       sessionId: agent.sessionId,
       terminalName: agent.terminalRef?.name ?? '',
       isExternal: agent.isExternal || undefined,
+      providerId: agent.providerId,
+      hooksOnly: agent.hooksOnly || undefined,
       jsonlFile: agent.jsonlFile,
       projectDir: agent.projectDir,
       folderName: agent.folderName,
@@ -308,7 +327,9 @@ export function restoreAgents(
     // Skip agents already in the map — prevents duplicate file watchers on re-entry
     // (webviewReady fires on every panel focus, re-calling restoreAgents each time)
     if (store.has(p.id)) {
-      knownJsonlFiles.add(p.jsonlFile);
+      if (p.jsonlFile) {
+        knownJsonlFiles.add(p.jsonlFile);
+      }
       continue;
     }
 
@@ -333,6 +354,7 @@ export function restoreAgents(
       sessionId: p.sessionId || path.basename(p.jsonlFile, '.jsonl'),
       terminalRef: terminal,
       isExternal,
+      providerId: p.providerId,
       projectDir: p.projectDir,
       jsonlFile: p.jsonlFile,
       fileOffset: 0,
@@ -351,6 +373,7 @@ export function restoreAgents(
       seenUnknownRecordTypes: new Set(),
       folderName: p.folderName,
       hookDelivered: false,
+      hooksOnly: p.hooksOnly,
       inputTokens: 0,
       outputTokens: 0,
       teamName: p.teamName,
@@ -361,7 +384,9 @@ export function restoreAgents(
     };
 
     store.set(p.id, agent);
-    knownJsonlFiles.add(p.jsonlFile);
+    if (p.jsonlFile) {
+      knownJsonlFiles.add(p.jsonlFile);
+    }
     if (isExternal) {
       console.log(
         `[Pixel Agents] Terminal: Agent ${p.id} - restored external → ${path.basename(p.jsonlFile)}`,
@@ -383,7 +408,11 @@ export function restoreAgents(
 
     restoredProjectDir = p.projectDir;
 
-    // Start file watching if JSONL exists, skipping to end of file
+    // Start file watching if JSONL exists, skipping to end of file.
+    // Providers such as Codex may launch terminal agents without transcript files.
+    if (p.hooksOnly || !p.jsonlFile) {
+      continue;
+    }
     try {
       if (fs.existsSync(p.jsonlFile)) {
         const stat = fs.statSync(p.jsonlFile);
@@ -438,7 +467,7 @@ export function restoreAgents(
     setTimeout(() => {
       for (const id of justRestoredTerminalIds) {
         const agent = store.get(id);
-        if (agent && !agent.isExternal && agent.linesProcessed === 0) {
+        if (agent && !agent.isExternal && !agent.hooksOnly && agent.linesProcessed === 0) {
           console.log(
             `[Pixel Agents] Terminal: Agent ${id} - removing restored agent, no data received`,
           );

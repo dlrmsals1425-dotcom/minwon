@@ -75,10 +75,27 @@ Then press **F5** in VS Code to launch the Extension Development Host.
 To try the **standalone CLI** locally:
 
 ```bash
-node dist/cli.js                 # or npx pixel-agents [--port 3100] after publish
+export OPENROUTER_API_KEY="sk-or-v1-..."
+export OPENROUTER_MODEL="openai/gpt-4.1-mini" # optional
+node dist/cli.js --provider openrouter
 ```
 
-It starts the Fastify server, opens the webview SPA at `http://localhost:3100`, and (in the same `~/.pixel-agents/` namespace) shares your hooks and layout with the VS Code extension if both are running.
+Open `http://127.0.0.1:3100` and click **민원 분석**. API keys are read only from the environment and are never sent to the browser or saved by Pixel Agents.
+
+### Civil Complaint Workbook
+
+The standalone OpenRouter mode accepts `.xlsx` workbooks with `민원신청번호`, `제목`, and `본문` columns. Click **민원 분석**, select a workbook, and run four workers concurrently:
+
+1. complaint type and responsible department classification
+2. current statutes, administrative rules, official guidance, and prior-basis research
+3. evidence-aware response drafting
+4. tone, factual-risk, privacy, and completeness review
+
+After all four workers finish, a coordinator cross-checks their reports by application number and produces a review packet. The result remains pending until a person approves or rejects it. This is drafting support, not a substitute for an authorized official or legal review.
+
+Uploaded workbooks are parsed in memory and are not saved by the server. Selected complaint text is sent to the configured OpenRouter model for analysis. Use only data that your organization permits sending to that service, and remove unnecessary personal information before upload.
+
+See [GitHub upload setup](docs/GITHUB_SETUP.md) before publishing your fork. GitHub Pages is not supported because this application requires a Node.js server and an API secret.
 
 ### Browser Preview & Hosted Reports
 

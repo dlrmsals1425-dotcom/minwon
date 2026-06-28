@@ -31,6 +31,13 @@ allure-report/
 .env*
 !.env.example
 
+# Uploaded complaint data and local case files
+*.xlsx
+*.xls
+/uploads/
+/data/
+/.pixel-agents/
+
 # Project-specific
 .claude
 .mcp.json

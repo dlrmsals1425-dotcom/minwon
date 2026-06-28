@@ -5,11 +5,13 @@ import * as crypto from 'crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import Fastify from 'fastify';
 
+import type { HookProvider } from '../../core/src/provider.js';
 import type { AgentRuntime } from './agentRuntime.js';
 import type { AgentStateStore } from './agentStateStore.js';
 import type { AssetCache, SetHooksEnabledSideEffect } from './clientMessageHandler.js';
 import { handleClientMessage } from './clientMessageHandler.js';
 import { HOOK_API_PREFIX, MAX_HOOK_BODY_SIZE } from './constants.js';
+import type { OpenRouterCoordinator } from './openRouterCoordinator.js';
 import type { AgentState } from './types.js';
 
 /** Options for creating the HTTP + WebSocket server. */
@@ -26,6 +28,12 @@ export interface HttpServerOptions {
   store: AgentStateStore;
   /** Shared agent lifecycle core (for toggle side effects + standalone restore). Optional in embedded mode. */
   runtime?: AgentRuntime;
+  /** Active provider for standalone client capability messages. */
+  provider?: HookProvider;
+  /** Working directory used when standalone launches local agents. */
+  cwd?: string;
+  /** OpenRouter parallel-work coordinator (standalone mode). */
+  openRouterCoordinator?: OpenRouterCoordinator;
   /** Path to SPA dist directory for static serving (standalone only) */
   staticDir?: string;
   /** Cached assets loaded at startup (standalone only) */
@@ -52,7 +60,7 @@ const startTime = Date.now();
  */
 export async function createHttpServer(options: HttpServerOptions): Promise<HttpServerHandle> {
   const app = Fastify({
-    logger: !options.embedded,
+    logger: !options.embedded && process.env['PIXEL_AGENTS_DEBUG'] === '1',
     bodyLimit: MAX_HOOK_BODY_SIZE,
   });
 
@@ -180,13 +188,16 @@ function registerWebSocketRoute(app: FastifyInstance, options: HttpServerOptions
     socket.on('message', (data: Buffer | string) => {
       try {
         const msg = JSON.parse(data.toString()) as Record<string, unknown>;
-        if (!options.embedded && msg.type) {
+        if (!options.embedded && process.env['PIXEL_AGENTS_DEBUG'] === '1' && msg.type) {
           console.log('[Pixel Agents] WS client message:', msg.type);
         }
         handleClientMessage(msg, (m) => safeSend(socket, m), {
           store,
           runtime: options.runtime,
           cache: options.assetCache ?? null,
+          provider: options.provider,
+          cwd: options.cwd,
+          openRouterCoordinator: options.openRouterCoordinator,
           onSetHooksEnabled: options.onSetHooksEnabled,
         });
       } catch {

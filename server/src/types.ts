@@ -67,6 +67,10 @@ export interface PersistedAgent {
   terminalName: string;
   /** Whether this agent was detected from an external source */
   isExternal?: boolean;
+  /** Provider that created this agent (defaults to 'claude' for older state files) */
+  providerId?: string;
+  /** True when this persisted agent has no transcript file and should not be file-watched */
+  hooksOnly?: boolean;
   jsonlFile: string;
   projectDir: string;
   /** Workspace folder name (only set for multi-root workspaces) */

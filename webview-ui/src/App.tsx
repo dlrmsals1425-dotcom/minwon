@@ -6,6 +6,7 @@ import { ChangelogModal } from './components/ChangelogModal.js';
 import { DebugView } from './components/DebugView.js';
 import { EditActionBar } from './components/EditActionBar.js';
 import { MigrationNotice } from './components/MigrationNotice.js';
+import { ParallelGoalPanel } from './components/ParallelGoalPanel.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { Tooltip } from './components/Tooltip.js';
 import { Modal } from './components/ui/Modal.js';
@@ -81,6 +82,10 @@ function App() {
     hooksEnabled,
     setHooksEnabled,
     hooksInfoShown,
+    openRouterConfigured,
+    openRouterDefaultModel,
+    parallelGoal,
+    parallelGoalError,
   } = useExtensionMessages(getOfficeState, editor.setLastSavedLayout, isEditDirty);
 
   // Show migration notice once layout reset is detected
@@ -93,6 +98,7 @@ function App() {
   const [hooksTooltipDismissed, setHooksTooltipDismissed] = useState(false);
   const [isDebugMode, setIsDebugMode] = useState(false);
   const [alwaysShowOverlay, setAlwaysShowOverlay] = useState(false);
+  const [isParallelGoalOpen, setIsParallelGoalOpen] = useState(false);
 
   const currentMajorMinor = toMajorMinor(extensionVersion);
 
@@ -340,6 +346,17 @@ function App() {
         isSettingsOpen={isSettingsOpen}
         onToggleSettings={() => setIsSettingsOpen((v) => !v)}
         workspaceFolders={workspaceFolders}
+        isOpenRouter={openRouterConfigured !== null}
+        onOpenParallelGoal={() => setIsParallelGoalOpen(true)}
+      />
+
+      <ParallelGoalPanel
+        isOpen={isParallelGoalOpen}
+        onClose={() => setIsParallelGoalOpen(false)}
+        configured={openRouterConfigured ?? false}
+        defaultModel={openRouterDefaultModel}
+        goal={parallelGoal}
+        error={parallelGoalError}
       />
 
       <VersionIndicator

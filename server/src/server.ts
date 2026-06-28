@@ -4,11 +4,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+import type { HookProvider } from '../../core/src/provider.js';
 import type { AgentRuntime } from './agentRuntime.js';
 import type { AgentStateStore } from './agentStateStore.js';
 import type { AssetCache, SetHooksEnabledSideEffect } from './clientMessageHandler.js';
 import { SERVER_JSON_DIR, SERVER_JSON_NAME } from './constants.js';
 import { createHttpServer } from './httpServer.js';
+import type { OpenRouterCoordinator } from './openRouterCoordinator.js';
 
 /** Discovery file written to ~/.pixel-agents/server.json so hook scripts can find the server. */
 export interface ServerConfig {
@@ -69,6 +71,9 @@ export class PixelAgentsServer {
     port?: number;
     staticDir?: string;
     assetCache?: AssetCache;
+    provider?: HookProvider;
+    cwd?: string;
+    openRouterCoordinator?: OpenRouterCoordinator;
     onSetHooksEnabled?: SetHooksEnabledSideEffect;
   }): Promise<ServerConfig> {
     // Check if another instance already has a server running
@@ -93,6 +98,9 @@ export class PixelAgentsServer {
       token,
       store: store!,
       runtime: options?.runtime,
+      provider: options?.provider,
+      cwd: options?.cwd,
+      openRouterCoordinator: options?.openRouterCoordinator,
       staticDir: options?.staticDir,
       assetCache: options?.assetCache,
       onHookEvent: (providerId, event) => this.callback?.(providerId, event),
